@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>倒數計時器 Countdown Timer</title>
+  <title>Countdown Timer</title>
   <style>
     body {
       background: #222;
@@ -15,6 +15,7 @@
       justify-content: center;
       height: 100vh;
       margin: 0;
+      transition: background-color 0.5s ease;
     }
     h1 {
       margin-bottom: 1rem;
@@ -27,6 +28,7 @@
       margin: 1.5rem 0;
       letter-spacing: 4px;
       line-height: 1;
+      transition: color 0.5s ease;
     }
     .controls {
       margin-bottom: 2rem;
@@ -54,6 +56,22 @@
     button:hover {
       background: #388e3c;
     }
+    button:disabled {
+      background: #666;
+      cursor: not-allowed;
+    }
+    button#pause {
+      background: #ff9800;
+    }
+    button#pause:hover {
+      background: #f57c00;
+    }
+    button#reset {
+      background: #f44336;
+    }
+    button#reset:hover {
+      background: #d32f2f;
+    }
     .end {
       color: #ff5252;
       font-size: 15vw;
@@ -65,57 +83,311 @@
   </style>
 </head>
 <body>
-  <h1>倒數計時器</h1>
+  <h1>Countdown Timer</h1>
   <div class="controls">
-    <label><input type="number" id="minutes" min="0" max="999" value="10"> 分鐘</label>
-    <label><input type="number" id="seconds" min="0" max="59" value="0"> 秒</label>
-    <button id="start">開始倒數</button>
-    <button id="reset">重設</button>
+    <label><input type="number" id="minutes" min="0" max="999" value="10"> Minutes</label>
+    <label><input type="number" id="seconds" min="0" max="59" value="0"> Seconds</label>
+    <label><input type="number" id="warningTime" min="0" max="999" value="60"> Warning at (seconds)</label>
+    <button id="start">Start</button>
+    <button id="pause">Pause</button>
+    <button id="reset">Reset</button>
   </div>
   <div class="timer" id="timer">10:00</div>
-  <div class="end" id="endMsg" style="display:none;">時間到！</div>
+  <div class="end" id="endMsg" style="display:none;">Time's Up!</div>
   <script>
     const minutesInput = document.getElementById('minutes');
     const secondsInput = document.getElementById('seconds');
+    const warningTimeInput = document.getElementById('warningTime');
     const timerDisplay = document.getElementById('timer');
     const startBtn = document.getElementById('start');
+    const pauseBtn = document.getElementById('pause');
     const resetBtn = document.getElementById('reset');
     const endMsg = document.getElementById('endMsg');
     let timer = null;
     let totalSeconds = 600;
+    let originalTotalSeconds = 600;
+    let warningSeconds = 60;
+    let isPaused = false;
+    let startTime = null;
+    let pausedTime = 0;
+
+    // Load settings from cookies
+    function loadSettings() {
+      const savedMinutes = getCookie('timerMinutes');
+      const savedSeconds = getCookie('timerSeconds');
+      const savedWarningTime = getCookie('timerWarningTime');
+      const savedStartTime = getCookie('timerStartTime');
+      const savedPausedTime = getCookie('timerPausedTime');
+      const savedIsPaused = getCookie('timerIsPaused');
+      const savedTotalSeconds = getCookie('timerTotalSeconds');
+      const savedOriginalTotal = getCookie('timerOriginalTotal');
+
+      if (savedMinutes) minutesInput.value = savedMinutes;
+      if (savedSeconds) secondsInput.value = savedSeconds;
+      if (savedWarningTime) warningTimeInput.value = savedWarningTime;
+      
+      warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+
+      // Restore timer state if it was running
+      if (savedStartTime && savedTotalSeconds && savedOriginalTotal) {
+        originalTotalSeconds = parseInt(savedOriginalTotal, 10);
+        const currentTotal = parseInt(savedTotalSeconds, 10);
+        const elapsed = savedIsPaused === 'true' ? 
+          parseInt(savedPausedTime, 10) : 
+          Math.floor((Date.now() - parseInt(savedStartTime, 10)) / 1000);
+        
+        totalSeconds = Math.max(0, currentTotal - elapsed);
+        
+        if (totalSeconds > 0 && savedIsPaused !== 'true') {
+          // Resume countdown automatically
+          isPaused = false;
+          startTime = Date.now() - (elapsed * 1000);
+          continueCountdown();
+        } else if (totalSeconds > 0 && savedIsPaused === 'true') {
+          // Timer was paused
+          isPaused = true;
+          pausedTime = elapsed;
+          updateDisplay(totalSeconds);
+          updateBackgroundColor(totalSeconds);
+          startBtn.textContent = 'Continue';
+          startBtn.disabled = false;
+          pauseBtn.disabled = true;
+        } else {
+          // Timer finished
+          totalSeconds = (parseInt(minutesInput.value, 10) || 0) * 60 + (parseInt(secondsInput.value, 10) || 0);
+          originalTotalSeconds = totalSeconds;
+          clearTimerState();
+        }
+      } else {
+        totalSeconds = (parseInt(minutesInput.value, 10) || 0) * 60 + (parseInt(secondsInput.value, 10) || 0);
+        originalTotalSeconds = totalSeconds;
+      }
+    }
+
+    // Save settings to cookies
+    function saveSettings() {
+      setCookie('timerMinutes', minutesInput.value, 30);
+      setCookie('timerSeconds', secondsInput.value, 30);
+      setCookie('timerWarningTime', warningTimeInput.value, 30);
+    }
+
+    // Save timer state
+    function saveTimerState() {
+      setCookie('timerStartTime', startTime, 1);
+      setCookie('timerPausedTime', pausedTime, 1);
+      setCookie('timerIsPaused', isPaused, 1);
+      setCookie('timerTotalSeconds', totalSeconds, 1);
+      setCookie('timerOriginalTotal', originalTotalSeconds, 1);
+    }
+
+    // Clear timer state
+    function clearTimerState() {
+      setCookie('timerStartTime', '', -1);
+      setCookie('timerPausedTime', '', -1);
+      setCookie('timerIsPaused', '', -1);
+      setCookie('timerTotalSeconds', '', -1);
+      setCookie('timerOriginalTotal', '', -1);
+    }
+
+    // Set cookie
+    function setCookie(name, value, days) {
+      const expires = new Date();
+      expires.setTime(expires.getTime() + (days * 24 * 60 * 60 * 1000));
+      document.cookie = `${name}=${value};expires=${expires.toUTCString()};path=/`;
+    }
+
+    // Get cookie
+    function getCookie(name) {
+      const nameEQ = name + "=";
+      const ca = document.cookie.split(';');
+      for (let i = 0; i < ca.length; i++) {
+        let c = ca[i];
+        while (c.charAt(0) == ' ') c = c.substring(1, c.length);
+        if (c.indexOf(nameEQ) == 0) return c.substring(nameEQ.length, c.length);
+      }
+      return null;
+    }
+
+    // Update background color based on remaining time
+    function updateBackgroundColor(remainingSeconds) {
+      const body = document.body;
+      const timer = document.getElementById('timer');
+      
+      if (remainingSeconds <= warningSeconds) {
+        // Calculate gradient from warning time to 0
+        const ratio = remainingSeconds / warningSeconds;
+        
+        // Background gradient: from dark red to bright red
+        const bgRed = Math.floor(34 + (186 * (1 - ratio))); // 34 to 220
+        const bgGreen = Math.floor(34 * ratio); // 34 to 0
+        const bgBlue = Math.floor(34 * ratio); // 34 to 0
+        
+        // Timer text gradient: from white to bright yellow/red
+        const textRed = Math.floor(255);
+        const textGreen = Math.floor(255 * ratio + 255 * (1 - ratio) * 0.8); // white to yellow-red
+        const textBlue = Math.floor(255 * ratio); // white to no blue
+        
+        body.style.backgroundColor = `rgb(${bgRed}, ${bgGreen}, ${bgBlue})`;
+        timer.style.color = `rgb(${textRed}, ${textGreen}, ${textBlue})`;
+        
+        console.log(`Warning mode: ${remainingSeconds}s left, bg: rgb(${bgRed}, ${bgGreen}, ${bgBlue}), text: rgb(${textRed}, ${textGreen}, ${textBlue})`);
+        
+        // Add pulsing effect when very close to end (last 10 seconds)
+        if (remainingSeconds <= 10) {
+          timer.style.animation = 'pulse 0.5s infinite alternate';
+        } else {
+          timer.style.animation = 'none';
+        }
+      } else {
+        // Normal colors
+        body.style.backgroundColor = '#222';
+        timer.style.color = '#fff';
+        timer.style.animation = 'none';
+        console.log(`Normal mode: ${remainingSeconds}s left, warning at ${warningSeconds}s`);
+      }
+    }
+
     function updateDisplay(secs) {
       const m = String(Math.floor(secs / 60)).padStart(2, '0');
       const s = String(secs % 60).padStart(2, '0');
       timerDisplay.textContent = `${m}:${s}`;
+      updateBackgroundColor(secs);
     }
+
     function startCountdown() {
       if (timer) clearInterval(timer);
-      let mins = parseInt(minutesInput.value, 10) || 0;
-      let secs = parseInt(secondsInput.value, 10) || 0;
-      totalSeconds = mins * 60 + secs;
+      if (!isPaused) {
+        let mins = parseInt(minutesInput.value, 10) || 0;
+        let secs = parseInt(secondsInput.value, 10) || 0;
+        warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+        totalSeconds = mins * 60 + secs;
+        originalTotalSeconds = totalSeconds;
+        saveSettings(); // Save settings
+        startTime = Date.now();
+        pausedTime = 0;
+        console.log(`Starting countdown: ${totalSeconds}s total, warning at ${warningSeconds}s`);
+      } else {
+        // Resume from pause
+        startTime = Date.now() - (pausedTime * 1000);
+        console.log(`Resuming countdown from pause`);
+      }
+      
       if (totalSeconds <= 0) return;
+      
+      continueCountdown();
+    }
+
+    function continueCountdown() {
+      isPaused = false;
       updateDisplay(totalSeconds);
       endMsg.style.display = 'none';
+      startBtn.textContent = 'Running...';
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      
+      saveTimerState();
+      
       timer = setInterval(() => {
-        totalSeconds--;
-        updateDisplay(totalSeconds);
-        if (totalSeconds <= 0) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const remaining = Math.max(0, totalSeconds - elapsed + pausedTime);
+        
+        updateDisplay(remaining);
+        
+        if (remaining <= 0) {
           clearInterval(timer);
           timer = null;
           endMsg.style.display = 'block';
+          startBtn.textContent = 'Start';
+          startBtn.disabled = false;
+          pauseBtn.disabled = true;
+          clearTimerState();
+          // Flash red when finished
+          document.body.style.backgroundColor = '#ff0000';
+          setTimeout(() => {
+            document.body.style.backgroundColor = '#222';
+          }, 1000);
+        } else {
+          saveTimerState();
         }
-      }, 1000);
+      }, 100); // Update more frequently for better accuracy
     }
+
+    function pauseCountdown() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        isPaused = true;
+        pausedTime = Math.floor((Date.now() - startTime) / 1000);
+        totalSeconds = Math.max(0, totalSeconds - pausedTime);
+        startBtn.textContent = 'Continue';
+        startBtn.disabled = false;
+        pauseBtn.disabled = true;
+        saveTimerState();
+      }
+    }
+
     function resetCountdown() {
       if (timer) clearInterval(timer);
+      timer = null;
+      isPaused = false;
+      pausedTime = 0;
+      startTime = null;
       totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
+      originalTotalSeconds = totalSeconds;
+      warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
       updateDisplay(totalSeconds);
       endMsg.style.display = 'none';
+      startBtn.textContent = 'Start';
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      clearTimerState();
+      // Reset colors
+      document.body.style.backgroundColor = '#222';
+      timerDisplay.style.color = '#fff';
+      timerDisplay.style.animation = 'none';
     }
+
+    // Listen for input changes and save
+    minutesInput.addEventListener('input', () => {
+      saveSettings();
+      if (!isPaused && !timer) {
+        totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
+        originalTotalSeconds = totalSeconds;
+        updateDisplay(totalSeconds);
+      }
+    });
+    
+    secondsInput.addEventListener('input', () => {
+      saveSettings();
+      if (!isPaused && !timer) {
+        totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
+        originalTotalSeconds = totalSeconds;
+        updateDisplay(totalSeconds);
+      }
+    });
+    
+    warningTimeInput.addEventListener('input', () => {
+      warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+      saveSettings();
+      if (!timer) {
+        updateDisplay(totalSeconds); // Update colors immediately
+      }
+    });
+    
     startBtn.addEventListener('click', startCountdown);
+    pauseBtn.addEventListener('click', pauseCountdown);
     resetBtn.addEventListener('click', resetCountdown);
-    // 預設顯示
+    
+    // Load settings on page load
+    loadSettings();
     updateDisplay(totalSeconds);
+    if (!isPaused) pauseBtn.disabled = true;
   </script>
+  <style>
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+  </style>
 </body>
 </html>

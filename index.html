@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>倒數計時器 Countdown Timer</title>
+  <style>
+    body {
+      background: #222;
+      color: #fff;
+      font-family: 'Segoe UI', 'Arial', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+    h1 {
+      margin-bottom: 1rem;
+      font-size: 2.5rem;
+      letter-spacing: 2px;
+    }
+    .timer {
+      font-size: 5rem;
+      font-weight: bold;
+      margin: 1.5rem 0;
+      letter-spacing: 4px;
+    }
+    .controls {
+      margin-bottom: 2rem;
+    }
+    input[type="number"] {
+      width: 4rem;
+      font-size: 1.5rem;
+      padding: 0.3rem 0.5rem;
+      border-radius: 5px;
+      border: none;
+      margin: 0 0.5rem;
+      text-align: center;
+    }
+    button {
+      font-size: 1.2rem;
+      padding: 0.5rem 1.5rem;
+      border: none;
+      border-radius: 5px;
+      background: #4caf50;
+      color: #fff;
+      cursor: pointer;
+      margin-left: 1rem;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #388e3c;
+    }
+    .end {
+      color: #ff5252;
+      font-size: 3rem;
+      font-weight: bold;
+      margin-top: 2rem;
+      letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+  <h1>倒數計時器</h1>
+  <div class="controls">
+    <label>分鐘 <input type="number" id="minutes" min="0" max="999" value="10"></label>
+    <label>秒 <input type="number" id="seconds" min="0" max="59" value="0"></label>
+    <button id="start">開始倒數</button>
+    <button id="reset">重設</button>
+  </div>
+  <div class="timer" id="timer">10:00</div>
+  <div class="end" id="endMsg" style="display:none;">時間到！</div>
+  <script>
+    const minutesInput = document.getElementById('minutes');
+    const secondsInput = document.getElementById('seconds');
+    const timerDisplay = document.getElementById('timer');
+    const startBtn = document.getElementById('start');
+    const resetBtn = document.getElementById('reset');
+    const endMsg = document.getElementById('endMsg');
+    let timer = null;
+    let totalSeconds = 600;
+    function updateDisplay(secs) {
+      const m = String(Math.floor(secs / 60)).padStart(2, '0');
+      const s = String(secs % 60).padStart(2, '0');
+      timerDisplay.textContent = `${m}:${s}`;
+    }
+    function startCountdown() {
+      if (timer) clearInterval(timer);
+      let mins = parseInt(minutesInput.value, 10) || 0;
+      let secs = parseInt(secondsInput.value, 10) || 0;
+      totalSeconds = mins * 60 + secs;
+      if (totalSeconds <= 0) return;
+      updateDisplay(totalSeconds);
+      endMsg.style.display = 'none';
+      timer = setInterval(() => {
+        totalSeconds--;
+        updateDisplay(totalSeconds);
+        if (totalSeconds <= 0) {
+          clearInterval(timer);
+          timer = null;
+          endMsg.style.display = 'block';
+        }
+      }, 1000);
+    }
+    function resetCountdown() {
+      if (timer) clearInterval(timer);
+      totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
+      updateDisplay(totalSeconds);
+      endMsg.style.display = 'none';
+    }
+    startBtn.addEventListener('click', startCountdown);
+    resetBtn.addEventListener('click', resetCountdown);
+    // 預設顯示
+    updateDisplay(totalSeconds);
+  </script>
+</body>
+</html>

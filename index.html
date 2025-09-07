@@ -95,120 +95,175 @@
   <div class="timer" id="timer">10:00</div>
   <div class="end" id="endMsg" style="display:none;">Time's Up!</div>
   <script>
-    const minutesInput = document.getElementById('minutes');
-    const secondsInput = document.getElementById('seconds');
-    const warningTimeInput = document.getElementById('warningTime');
-    const timerDisplay = document.getElementById('timer');
-    const startBtn = document.getElementById('start');
-    const pauseBtn = document.getElementById('pause');
-    const resetBtn = document.getElementById('reset');
-    const endMsg = document.getElementById('endMsg');
-    let timer = null;
-    let totalSeconds = 600;
-    let originalTotalSeconds = 600;
-    let warningSeconds = 60;
-    let isPaused = false;
-    let startTime = null;
-    let pausedTime = 0;
-
-    // Load settings from cookies
-    function loadSettings() {
-      const savedMinutes = getCookie('timerMinutes');
-      const savedSeconds = getCookie('timerSeconds');
-      const savedWarningTime = getCookie('timerWarningTime');
-      const savedStartTime = getCookie('timerStartTime');
-      const savedPausedTime = getCookie('timerPausedTime');
-      const savedIsPaused = getCookie('timerIsPaused');
-      const savedTotalSeconds = getCookie('timerTotalSeconds');
-      const savedOriginalTotal = getCookie('timerOriginalTotal');
-
-      if (savedMinutes) minutesInput.value = savedMinutes;
-      if (savedSeconds) secondsInput.value = savedSeconds;
-      if (savedWarningTime) warningTimeInput.value = savedWarningTime;
+    // Wait for DOM to be fully loaded
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('=== DOM Content Loaded ===');
       
-      warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+      const minutesInput = document.getElementById('minutes');
+      const secondsInput = document.getElementById('seconds');
+      const warningTimeInput = document.getElementById('warningTime');
+      const timerDisplay = document.getElementById('timer');
+      const startBtn = document.getElementById('start');
+      const pauseBtn = document.getElementById('pause');
+      const resetBtn = document.getElementById('reset');
+      const endMsg = document.getElementById('endMsg');
+      let timer = null;
+      let totalSeconds = 600;
+      let originalTotalSeconds = 600;
+      let warningSeconds = 60;
+      let isPaused = false;
+      let startTime = null;
+      let pausedTime = 0;
 
-      // Restore timer state if it was running
-      if (savedStartTime && savedTotalSeconds && savedOriginalTotal) {
-        originalTotalSeconds = parseInt(savedOriginalTotal, 10);
-        const currentTotal = parseInt(savedTotalSeconds, 10);
-        const elapsed = savedIsPaused === 'true' ? 
-          parseInt(savedPausedTime, 10) : 
-          Math.floor((Date.now() - parseInt(savedStartTime, 10)) / 1000);
+      // Load settings from localStorage
+      function loadSettings() {
+        console.log('Loading settings from localStorage...');
         
-        totalSeconds = Math.max(0, currentTotal - elapsed);
+        const savedMinutes = getStorage('timerMinutes');
+        const savedSeconds = getStorage('timerSeconds');
+        const savedWarningTime = getStorage('timerWarningTime');
         
-        if (totalSeconds > 0 && savedIsPaused !== 'true') {
-          // Resume countdown automatically
-          isPaused = false;
-          startTime = Date.now() - (elapsed * 1000);
-          continueCountdown();
-        } else if (totalSeconds > 0 && savedIsPaused === 'true') {
-          // Timer was paused
-          isPaused = true;
-          pausedTime = elapsed;
-          updateDisplay(totalSeconds);
-          updateBackgroundColor(totalSeconds);
-          startBtn.textContent = 'Continue';
-          startBtn.disabled = false;
-          pauseBtn.disabled = true;
+        // Check for running timer state
+        const savedStartTime = getStorage('timerStartTime');
+        const savedPausedTime = getStorage('timerPausedTime');
+        const savedIsPaused = getStorage('timerIsPaused');
+        const savedTotalSeconds = getStorage('timerTotalSeconds');
+        const savedOriginalTotal = getStorage('timerOriginalTotal');
+        
+        console.log('Saved values:', { savedMinutes, savedSeconds, savedWarningTime });
+        console.log('Saved timer state:', { savedStartTime, savedPausedTime, savedIsPaused, savedTotalSeconds });
+        
+        if (savedMinutes && savedMinutes !== '') {
+          minutesInput.value = savedMinutes;
+          console.log('Restored minutes:', savedMinutes);
+        }
+        if (savedSeconds && savedSeconds !== '') {
+          secondsInput.value = savedSeconds;
+          console.log('Restored seconds:', savedSeconds);
+        }
+        if (savedWarningTime && savedWarningTime !== '') {
+          warningTimeInput.value = savedWarningTime;
+          console.log('Restored warning time:', savedWarningTime);
+        }
+        
+        warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+        
+        // Restore timer state if it was running
+        if (savedStartTime && savedTotalSeconds && savedOriginalTotal) {
+          originalTotalSeconds = parseInt(savedOriginalTotal, 10);
+          const savedTotal = parseInt(savedTotalSeconds, 10);
+          const savedStart = parseInt(savedStartTime, 10);
+          const savedPaused = parseInt(savedPausedTime, 10) || 0;
+          
+          // Calculate elapsed time more accurately
+          const currentTime = Date.now();
+          let actualElapsed = 0;
+          
+          if (savedIsPaused === 'true') {
+            // Was paused - use the saved paused time
+            actualElapsed = savedPaused;
+            totalSeconds = Math.max(0, originalTotalSeconds - actualElapsed);
+          } else {
+            // Was running - calculate total elapsed since original start
+            const totalElapsedSinceStart = Math.floor((currentTime - savedStart) / 1000);
+            totalSeconds = Math.max(0, originalTotalSeconds - totalElapsedSinceStart);
+          }
+          
+          console.log('Timer state calculation:', {
+            originalTotal: originalTotalSeconds,
+            savedStart: new Date(savedStart),
+            currentTime: new Date(currentTime),
+            totalElapsedSinceStart: savedIsPaused === 'true' ? savedPaused : Math.floor((currentTime - savedStart) / 1000),
+            calculatedRemaining: totalSeconds,
+            wasPaused: savedIsPaused === 'true'
+          });
+          
+          if (totalSeconds > 0 && savedIsPaused !== 'true') {
+            // Resume countdown automatically
+            console.log('Auto-resuming countdown...');
+            isPaused = false;
+            startTime = savedStart; // Use original start time, not current time
+            pausedTime = 0;
+            setTimeout(() => continueCountdown(), 100);
+          } else if (totalSeconds > 0 && savedIsPaused === 'true') {
+            // Timer was paused
+            console.log('Restoring paused state...');
+            isPaused = true;
+            pausedTime = savedPaused;
+            startTime = savedStart;
+            updateDisplay(totalSeconds);
+            updateBackgroundColor(totalSeconds);
+            startBtn.textContent = 'Continue';
+            startBtn.disabled = false;
+            pauseBtn.disabled = true;
+          } else {
+            // Timer finished
+            console.log('Timer was finished, resetting...');
+            totalSeconds = (parseInt(minutesInput.value, 10) || 0) * 60 + (parseInt(secondsInput.value, 10) || 0);
+            originalTotalSeconds = totalSeconds;
+            clearTimerState();
+          }
         } else {
-          // Timer finished
           totalSeconds = (parseInt(minutesInput.value, 10) || 0) * 60 + (parseInt(secondsInput.value, 10) || 0);
           originalTotalSeconds = totalSeconds;
-          clearTimerState();
         }
-      } else {
-        totalSeconds = (parseInt(minutesInput.value, 10) || 0) * 60 + (parseInt(secondsInput.value, 10) || 0);
-        originalTotalSeconds = totalSeconds;
+        
+        console.log('Final values:', { 
+          minutes: minutesInput.value, 
+          seconds: secondsInput.value, 
+          warningTime: warningTimeInput.value,
+          totalSeconds: totalSeconds 
+        });
+      }          // Save settings to localStorage
+      function saveSettings() {
+        console.log('Saving settings:', {
+          minutes: minutesInput.value,
+          seconds: secondsInput.value,
+          warningTime: warningTimeInput.value
+        });
+        
+        setStorage('timerMinutes', minutesInput.value);
+        setStorage('timerSeconds', secondsInput.value);
+        setStorage('timerWarningTime', warningTimeInput.value);
       }
-    }
 
-    // Save settings to cookies
-    function saveSettings() {
-      setCookie('timerMinutes', minutesInput.value, 30);
-      setCookie('timerSeconds', secondsInput.value, 30);
-      setCookie('timerWarningTime', warningTimeInput.value, 30);
-    }
-
-    // Save timer state
-    function saveTimerState() {
-      setCookie('timerStartTime', startTime, 1);
-      setCookie('timerPausedTime', pausedTime, 1);
-      setCookie('timerIsPaused', isPaused, 1);
-      setCookie('timerTotalSeconds', totalSeconds, 1);
-      setCookie('timerOriginalTotal', originalTotalSeconds, 1);
-    }
-
-    // Clear timer state
-    function clearTimerState() {
-      setCookie('timerStartTime', '', -1);
-      setCookie('timerPausedTime', '', -1);
-      setCookie('timerIsPaused', '', -1);
-      setCookie('timerTotalSeconds', '', -1);
-      setCookie('timerOriginalTotal', '', -1);
-    }
-
-    // Set cookie
-    function setCookie(name, value, days) {
-      const expires = new Date();
-      expires.setTime(expires.getTime() + (days * 24 * 60 * 60 * 1000));
-      document.cookie = `${name}=${value};expires=${expires.toUTCString()};path=/`;
-    }
-
-    // Get cookie
-    function getCookie(name) {
-      const nameEQ = name + "=";
-      const ca = document.cookie.split(';');
-      for (let i = 0; i < ca.length; i++) {
-        let c = ca[i];
-        while (c.charAt(0) == ' ') c = c.substring(1, c.length);
-        if (c.indexOf(nameEQ) == 0) return c.substring(nameEQ.length, c.length);
+      // Save timer state
+      function saveTimerState() {
+        setStorage('timerStartTime', startTime);
+        setStorage('timerPausedTime', pausedTime);
+        setStorage('timerIsPaused', isPaused);
+        setStorage('timerTotalSeconds', totalSeconds);
+        setStorage('timerOriginalTotal', originalTotalSeconds);
       }
-      return null;
-    }
 
-    // Update background color based on remaining time
+      // Clear timer state
+      function clearTimerState() {
+        localStorage.removeItem('timerStartTime');
+        localStorage.removeItem('timerPausedTime');
+        localStorage.removeItem('timerIsPaused');
+        localStorage.removeItem('timerTotalSeconds');
+        localStorage.removeItem('timerOriginalTotal');
+      }      // Set localStorage
+      function setStorage(name, value) {
+        try {
+          localStorage.setItem(name, value);
+          console.log('Set localStorage:', name, '=', value);
+        } catch (e) {
+          console.error('Failed to set localStorage:', e);
+        }
+      }
+
+      // Get localStorage
+      function getStorage(name) {
+        try {
+          const value = localStorage.getItem(name);
+          console.log('Get localStorage:', name, '=', value);
+          return value;
+        } catch (e) {
+          console.error('Failed to get localStorage:', e);
+          return null;
+        }
+      }    // Update background color based on remaining time
     function updateBackgroundColor(remainingSeconds) {
       const body = document.body;
       const timer = document.getElementById('timer');
@@ -277,54 +332,67 @@
       continueCountdown();
     }
 
-    function continueCountdown() {
-      isPaused = false;
-      updateDisplay(totalSeconds);
-      endMsg.style.display = 'none';
-      startBtn.textContent = 'Running...';
-      startBtn.disabled = true;
-      pauseBtn.disabled = false;
-      
-      saveTimerState();
-      
-      timer = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-        const remaining = Math.max(0, totalSeconds - elapsed + pausedTime);
+      function continueCountdown() {
+        isPaused = false;
+        updateDisplay(totalSeconds);
+        endMsg.style.display = 'none';
+        startBtn.textContent = 'Running...';
+        startBtn.disabled = true;
+        pauseBtn.disabled = false;
         
-        updateDisplay(remaining);
+        saveTimerState();
         
-        if (remaining <= 0) {
+        timer = setInterval(() => {
+          // Always calculate from original start time for accuracy
+          const totalElapsedSinceStart = Math.floor((Date.now() - startTime) / 1000);
+          const remaining = Math.max(0, originalTotalSeconds - totalElapsedSinceStart);
+          
+          updateDisplay(remaining);
+          
+          if (remaining <= 0) {
+            clearInterval(timer);
+            timer = null;
+            endMsg.style.display = 'block';
+            startBtn.textContent = 'Start';
+            startBtn.disabled = false;
+            pauseBtn.disabled = true;
+            clearTimerState();
+            // Flash red when finished
+            document.body.style.backgroundColor = '#ff0000';
+            setTimeout(() => {
+              document.body.style.backgroundColor = '#222';
+            }, 1000);
+          } else {
+            // Update stored total seconds for accuracy
+            totalSeconds = remaining;
+            saveTimerState();
+          }
+        }, 100); // Update more frequently for better accuracy
+      }
+
+      function pauseCountdown() {
+        if (timer) {
           clearInterval(timer);
           timer = null;
-          endMsg.style.display = 'block';
-          startBtn.textContent = 'Start';
+          isPaused = true;
+          
+          // Calculate accurate paused time from original start
+          const totalElapsedSinceStart = Math.floor((Date.now() - startTime) / 1000);
+          pausedTime = totalElapsedSinceStart;
+          totalSeconds = Math.max(0, originalTotalSeconds - totalElapsedSinceStart);
+          
+          console.log('Pausing at:', {
+            originalTotal: originalTotalSeconds,
+            elapsedSinceStart: totalElapsedSinceStart,
+            remaining: totalSeconds
+          });
+          
+          startBtn.textContent = 'Continue';
           startBtn.disabled = false;
           pauseBtn.disabled = true;
-          clearTimerState();
-          // Flash red when finished
-          document.body.style.backgroundColor = '#ff0000';
-          setTimeout(() => {
-            document.body.style.backgroundColor = '#222';
-          }, 1000);
-        } else {
           saveTimerState();
         }
-      }, 100); // Update more frequently for better accuracy
-    }
-
-    function pauseCountdown() {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-        isPaused = true;
-        pausedTime = Math.floor((Date.now() - startTime) / 1000);
-        totalSeconds = Math.max(0, totalSeconds - pausedTime);
-        startBtn.textContent = 'Continue';
-        startBtn.disabled = false;
-        pauseBtn.disabled = true;
-        saveTimerState();
       }
-    }
 
     function resetCountdown() {
       if (timer) clearInterval(timer);
@@ -349,6 +417,7 @@
 
     // Listen for input changes and save
     minutesInput.addEventListener('input', () => {
+      console.log('Minutes input changed to:', minutesInput.value);
       saveSettings();
       if (!isPaused && !timer) {
         totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
@@ -358,6 +427,7 @@
     });
     
     secondsInput.addEventListener('input', () => {
+      console.log('Seconds input changed to:', secondsInput.value);
       saveSettings();
       if (!isPaused && !timer) {
         totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
@@ -367,6 +437,7 @@
     });
     
     warningTimeInput.addEventListener('input', () => {
+      console.log('Warning time input changed to:', warningTimeInput.value);
       warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
       saveSettings();
       if (!timer) {
@@ -378,10 +449,28 @@
     pauseBtn.addEventListener('click', pauseCountdown);
     resetBtn.addEventListener('click', resetCountdown);
     
-    // Load settings on page load
+      // Initialize on page load
+      console.log('=== Page Loading ===');
+      console.log('Current localStorage:', JSON.stringify({
+        timerMinutes: localStorage.getItem('timerMinutes'),
+        timerSeconds: localStorage.getItem('timerSeconds'),
+        timerWarningTime: localStorage.getItem('timerWarningTime')
+      }));    // Load settings on page load
     loadSettings();
     updateDisplay(totalSeconds);
+    
+    console.log('=== Initialization Complete ===');
+    console.log('Final state:', {
+      minutes: minutesInput.value,
+      seconds: secondsInput.value,
+      warningTime: warningTimeInput.value,
+      totalSeconds: totalSeconds,
+      warningSeconds: warningSeconds
+    });
+    
     if (!isPaused) pauseBtn.disabled = true;
+    
+    }); // End of DOMContentLoaded
   </script>
   <style>
     @keyframes pulse {

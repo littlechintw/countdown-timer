@@ -72,6 +72,29 @@
     button#reset:hover {
       background: #d32f2f;
     }
+    .floating-controls {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      display: none;
+      flex-direction: column;
+      gap: 1rem;
+      z-index: 1000;
+    }
+    .floating-controls button {
+      margin: 0;
+      min-width: 120px;
+    }
+    .timer.paused {
+      animation: softBlink 2s ease-in-out infinite !important;
+    }
+    @keyframes softBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .hidden {
+      display: none !important;
+    }
     .end {
       color: #ff5252;
       font-size: 15vw;
@@ -79,20 +102,83 @@
       margin-top: 2rem;
       letter-spacing: 2px;
       line-height: 1;
+      animation: shockwave 1s ease-out, megaFlash 4s ease-in-out, shake 0.4s ease-in-out infinite;
+      text-shadow: 
+        0 0 10px #ff5252, 
+        0 0 20px #ff1744, 
+        0 0 40px #d50000,
+        0 0 80px #ff0000,
+        0 0 120px #ff5252;
+      transform-origin: center;
+      filter: drop-shadow(0 0 30px #ff0000);
+    }
+    @keyframes shockwave {
+      0% { 
+        transform: scale(0.5);
+        opacity: 0;
+      }
+      10% {
+        transform: scale(1.2);
+        opacity: 1;
+      }
+      30% {
+        transform: scale(0.95);
+      }
+      50% {
+        transform: scale(1.05);
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+    @keyframes flashRed {
+      0%, 100% { color: #ff5252; }
+      20%, 40%, 60%, 80% { color: #ffffff; }
+      30%, 50%, 70% { color: #ff1744; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0) scale(1); }
+      25% { transform: translateX(-5px) scale(1.02); }
+      75% { transform: translateX(5px) scale(0.98); }
+    }
+
+    @keyframes megaFlash {
+      0%, 20%, 40%, 60%, 80%, 100% { 
+        color: #ff0000; 
+        text-shadow: 
+          0 0 15px #ff5252, 
+          0 0 30px #ff1744, 
+          0 0 60px #d50000,
+          0 0 120px #ff0000;
+        filter: drop-shadow(0 0 40px #ff0000);
+      }
+      10%, 30%, 50%, 70%, 90% { 
+        color: #ffffff; 
+        text-shadow: 
+          0 0 30px #ffffff, 
+          0 0 60px #ffcccc, 
+          0 0 90px #ff5252,
+          0 0 150px #ff0000;
+        filter: drop-shadow(0 0 50px #ffffff);
+      }
     }
   </style>
 </head>
 <body>
   <h1>Countdown Timer</h1>
-  <div class="controls">
+  <div class="controls" id="mainControls">
     <label><input type="number" id="minutes" min="0" max="999" value="10"> Minutes</label>
     <label><input type="number" id="seconds" min="0" max="59" value="0"> Seconds</label>
     <label><input type="number" id="warningTime" min="0" max="999" value="60"> Warning at (seconds)</label>
     <button id="start">Start</button>
+  </div>
+  <div class="timer hidden" id="timer">10:00</div>
+  <div class="floating-controls" id="floatingControls">
     <button id="pause">Pause</button>
     <button id="reset">Reset</button>
   </div>
-  <div class="timer" id="timer">10:00</div>
   <div class="end" id="endMsg" style="display:none;">Time's Up!</div>
   <script>
     // Wait for DOM to be fully loaded
@@ -107,6 +193,8 @@
       const pauseBtn = document.getElementById('pause');
       const resetBtn = document.getElementById('reset');
       const endMsg = document.getElementById('endMsg');
+      const mainControls = document.getElementById('mainControls');
+      const floatingControls = document.getElementById('floatingControls');
       let timer = null;
       let totalSeconds = 600;
       let originalTotalSeconds = 600;
@@ -184,6 +272,13 @@
             isPaused = false;
             startTime = savedStart; // Use original start time, not current time
             pausedTime = 0;
+            
+            // Show timer in running state
+            mainControls.classList.add('hidden');
+            timerDisplay.classList.remove('hidden');
+            timerDisplay.classList.remove('paused');
+            floatingControls.style.display = 'flex';
+            
             setTimeout(() => continueCountdown(), 100);
           } else if (totalSeconds > 0 && savedIsPaused === 'true') {
             // Timer was paused
@@ -193,9 +288,17 @@
             startTime = savedStart;
             updateDisplay(totalSeconds);
             updateBackgroundColor(totalSeconds);
+            
+            // Show timer in paused state
+            mainControls.classList.add('hidden');
+            timerDisplay.classList.remove('hidden');
+            timerDisplay.classList.add('paused');
+            floatingControls.style.display = 'flex';
+            
             startBtn.textContent = 'Continue';
             startBtn.disabled = false;
-            pauseBtn.disabled = true;
+            pauseBtn.textContent = 'Continue';
+            pauseBtn.disabled = false;
           } else {
             // Timer finished
             console.log('Timer was finished, resetting...');
@@ -263,44 +366,47 @@
           console.error('Failed to get localStorage:', e);
           return null;
         }
-      }    // Update background color based on remaining time
-    function updateBackgroundColor(remainingSeconds) {
-      const body = document.body;
-      const timer = document.getElementById('timer');
-      
-      if (remainingSeconds <= warningSeconds) {
-        // Calculate gradient from warning time to 0
-        const ratio = remainingSeconds / warningSeconds;
+      }          // Update background color based on remaining time
+      function updateBackgroundColor(remainingSeconds) {
+        const body = document.body;
+        const timer = document.getElementById('timer');
         
-        // Background gradient: from dark red to bright red
-        const bgRed = Math.floor(34 + (186 * (1 - ratio))); // 34 to 220
-        const bgGreen = Math.floor(34 * ratio); // 34 to 0
-        const bgBlue = Math.floor(34 * ratio); // 34 to 0
-        
-        // Timer text gradient: from white to bright yellow/red
-        const textRed = Math.floor(255);
-        const textGreen = Math.floor(255 * ratio + 255 * (1 - ratio) * 0.8); // white to yellow-red
-        const textBlue = Math.floor(255 * ratio); // white to no blue
-        
-        body.style.backgroundColor = `rgb(${bgRed}, ${bgGreen}, ${bgBlue})`;
-        timer.style.color = `rgb(${textRed}, ${textGreen}, ${textBlue})`;
-        
-        console.log(`Warning mode: ${remainingSeconds}s left, bg: rgb(${bgRed}, ${bgGreen}, ${bgBlue}), text: rgb(${textRed}, ${textGreen}, ${textBlue})`);
-        
-        // Add pulsing effect when very close to end (last 10 seconds)
-        if (remainingSeconds <= 10) {
-          timer.style.animation = 'pulse 0.5s infinite alternate';
+        if (remainingSeconds <= warningSeconds) {
+          // Calculate gradient from warning time to 0
+          const ratio = remainingSeconds / warningSeconds;
+          
+          // Background gradient: from dark red to bright red
+          const bgRed = Math.floor(34 + (186 * (1 - ratio))); // 34 to 220
+          const bgGreen = Math.floor(34 * ratio); // 34 to 0
+          const bgBlue = Math.floor(34 * ratio); // 34 to 0
+          
+          // Timer text gradient: from white to bright yellow/red
+          const textRed = Math.floor(255);
+          const textGreen = Math.floor(255 * ratio + 255 * (1 - ratio) * 0.8); // white to yellow-red
+          const textBlue = Math.floor(255 * ratio); // white to no blue
+          
+          body.style.backgroundColor = `rgb(${bgRed}, ${bgGreen}, ${bgBlue})`;
+          timer.style.color = `rgb(${textRed}, ${textGreen}, ${textBlue})`;
+          
+          console.log(`Warning mode: ${remainingSeconds}s left, bg: rgb(${bgRed}, ${bgGreen}, ${bgBlue}), text: rgb(${textRed}, ${textGreen}, ${textBlue})`);
+          
+          // Add pulsing effect when very close to end (last 10 seconds) - but only if not paused
+          if (remainingSeconds <= 10 && !isPaused) {
+            timer.style.animation = 'pulse 0.5s infinite alternate';
+          } else if (!isPaused) {
+            timer.style.animation = 'none';
+          }
+          // Don't override the blink animation when paused
         } else {
-          timer.style.animation = 'none';
+          // Normal colors
+          body.style.backgroundColor = '#222';
+          timer.style.color = '#fff';
+          if (!isPaused) {
+            timer.style.animation = 'none';
+          }
+          console.log(`Normal mode: ${remainingSeconds}s left, warning at ${warningSeconds}s`);
         }
-      } else {
-        // Normal colors
-        body.style.backgroundColor = '#222';
-        timer.style.color = '#fff';
-        timer.style.animation = 'none';
-        console.log(`Normal mode: ${remainingSeconds}s left, warning at ${warningSeconds}s`);
       }
-    }
 
     function updateDisplay(secs) {
       const m = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -309,36 +415,50 @@
       updateBackgroundColor(secs);
     }
 
-    function startCountdown() {
-      if (timer) clearInterval(timer);
-      if (!isPaused) {
-        let mins = parseInt(minutesInput.value, 10) || 0;
-        let secs = parseInt(secondsInput.value, 10) || 0;
-        warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
-        totalSeconds = mins * 60 + secs;
-        originalTotalSeconds = totalSeconds;
-        saveSettings(); // Save settings
-        startTime = Date.now();
-        pausedTime = 0;
-        console.log(`Starting countdown: ${totalSeconds}s total, warning at ${warningSeconds}s`);
-      } else {
-        // Resume from pause
-        startTime = Date.now() - (pausedTime * 1000);
-        console.log(`Resuming countdown from pause`);
-      }
-      
-      if (totalSeconds <= 0) return;
-      
-      continueCountdown();
-    }
-
-      function continueCountdown() {
+      function startCountdown() {
+        if (timer) clearInterval(timer);
+        if (!isPaused) {
+          let mins = parseInt(minutesInput.value, 10) || 0;
+          let secs = parseInt(secondsInput.value, 10) || 0;
+          warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+          totalSeconds = mins * 60 + secs;
+          originalTotalSeconds = totalSeconds;
+          saveSettings(); // Save settings
+          startTime = Date.now();
+          pausedTime = 0;
+          console.log(`Starting countdown: ${totalSeconds}s total, warning at ${warningSeconds}s`);
+          
+          // Hide main controls and show timer
+          mainControls.classList.add('hidden');
+          timerDisplay.classList.remove('hidden');
+          floatingControls.style.display = 'flex';
+        } else {
+          // Resume from pause
+          startTime = Date.now() - (pausedTime * 1000);
+          console.log(`Resuming countdown from pause`);
+          
+          // Remove blinking effect
+          timerDisplay.classList.remove('paused');
+        }
+        
+        if (totalSeconds <= 0) return;
+        
+        continueCountdown();
+      }      function continueCountdown() {
         isPaused = false;
         updateDisplay(totalSeconds);
         endMsg.style.display = 'none';
+        
+        // Remove blinking effect
+        timerDisplay.classList.remove('paused');
+        
+        // Update floating buttons
+        pauseBtn.textContent = 'Pause';
+        pauseBtn.disabled = false;
+        
+        // Update main button for consistency
         startBtn.textContent = 'Running...';
         startBtn.disabled = true;
-        pauseBtn.disabled = false;
         
         saveTimerState();
         
@@ -356,6 +476,17 @@
             startBtn.textContent = 'Start';
             startBtn.disabled = false;
             pauseBtn.disabled = true;
+            
+            // Show main controls and hide floating controls
+            mainControls.classList.remove('hidden');
+            timerDisplay.classList.add('hidden');
+            timerDisplay.classList.remove('paused');
+            floatingControls.style.display = 'none';
+            
+            // Reset button states
+            pauseBtn.textContent = 'Pause';
+            pauseBtn.disabled = true;
+            
             clearTimerState();
             // Flash red when finished
             document.body.style.backgroundColor = '#ff0000';
@@ -387,35 +518,49 @@
             remaining: totalSeconds
           });
           
+          // Add blinking effect to timer
+          timerDisplay.classList.add('paused');
+          
+          // Update floating buttons
+          pauseBtn.textContent = 'Continue';
+          pauseBtn.disabled = false;
+          
+          // Also update main start button for consistency
           startBtn.textContent = 'Continue';
           startBtn.disabled = false;
-          pauseBtn.disabled = true;
+          
           saveTimerState();
         }
       }
 
-    function resetCountdown() {
-      if (timer) clearInterval(timer);
-      timer = null;
-      isPaused = false;
-      pausedTime = 0;
-      startTime = null;
-      totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
-      originalTotalSeconds = totalSeconds;
-      warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
-      updateDisplay(totalSeconds);
-      endMsg.style.display = 'none';
-      startBtn.textContent = 'Start';
-      startBtn.disabled = false;
-      pauseBtn.disabled = true;
-      clearTimerState();
-      // Reset colors
-      document.body.style.backgroundColor = '#222';
-      timerDisplay.style.color = '#fff';
-      timerDisplay.style.animation = 'none';
-    }
-
-    // Listen for input changes and save
+      function resetCountdown() {
+        if (timer) clearInterval(timer);
+        timer = null;
+        isPaused = false;
+        pausedTime = 0;
+        startTime = null;
+        totalSeconds = parseInt(minutesInput.value, 10) * 60 + parseInt(secondsInput.value, 10);
+        originalTotalSeconds = totalSeconds;
+        warningSeconds = parseInt(warningTimeInput.value, 10) || 60;
+        updateDisplay(totalSeconds);
+        endMsg.style.display = 'none';
+        
+        // Show main controls and hide timer
+        mainControls.classList.remove('hidden');
+        timerDisplay.classList.add('hidden');
+        timerDisplay.classList.remove('paused');
+        floatingControls.style.display = 'none';
+        
+        startBtn.textContent = 'Start';
+        startBtn.disabled = false;
+        pauseBtn.disabled = true;
+        pauseBtn.textContent = 'Pause';
+        clearTimerState();
+        // Reset colors and animations
+        document.body.style.backgroundColor = '#222';
+        timerDisplay.style.color = '#fff';
+        timerDisplay.style.animation = 'none';
+      }    // Listen for input changes and save
     minutesInput.addEventListener('input', () => {
       console.log('Minutes input changed to:', minutesInput.value);
       saveSettings();
@@ -445,11 +590,15 @@
       }
     });
     
-    startBtn.addEventListener('click', startCountdown);
-    pauseBtn.addEventListener('click', pauseCountdown);
-    resetBtn.addEventListener('click', resetCountdown);
-    
-      // Initialize on page load
+        startBtn.addEventListener('click', startCountdown);
+        pauseBtn.addEventListener('click', function() {
+          if (isPaused) {
+            startCountdown(); // Continue the countdown
+          } else {
+            pauseCountdown(); // Pause the countdown
+          }
+        });
+        resetBtn.addEventListener('click', resetCountdown);      // Initialize on page load
       console.log('=== Page Loading ===');
       console.log('Current localStorage:', JSON.stringify({
         timerMinutes: localStorage.getItem('timerMinutes'),
